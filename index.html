@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>도비서 K-뉴스 (Daily Report)</title>
+<style>
+  /* 기본 스타일 설정 */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { 
+    background: #f8fafc; 
+    display: flex; 
+    justify-content: center; 
+    align-items: center; 
+    min-height: 100vh; 
+    font-family: 'Pretendard', 'Malgun Gothic', sans-serif; 
+    overflow: hidden;
+  }
+
+  @keyframes fadeSlide { 
+    from { opacity: 0; transform: translateY(12px); } 
+    to { opacity: 1; transform: translateY(0); } 
+  }
+  
+  .slide-content { 
+    animation: fadeSlide 0.5s ease-out; 
+    height: 100%; 
+    display: flex; 
+    flex-direction: column; 
+  }
+
+  /* 스크롤바 숨기기 */
+  ::-webkit-scrollbar { width: 0; background: transparent; }
+
+  /* 컨트롤 바 스타일 */
+  #controls { 
+    position: fixed; 
+    bottom: 25px; 
+    left: 50%; 
+    transform: translateX(-50%); 
+    background: rgba(255, 255, 255, 0.95); 
+    padding: 12px 28px; 
+    border-radius: 40px; 
+    display: flex; 
+    gap: 18px; 
+    align-items: center; 
+    z-index: 999; 
+    box-shadow: 0 10px 25px rgba(0,0,0,0.1); 
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(0,0,0,0.05);
+  }
+
+  #controls button { 
+    background: #3b82f6; 
+    border: none; 
+    color: #fff; 
+    padding: 6px 16px; 
+    border-radius: 20px; 
+    cursor: pointer; 
+    font-size: 12px; 
+    font-weight: 700; 
+    transition: all 0.2s;
+  }
+  
+  #controls button:hover { background: #2563eb; transform: scale(1.05); }
+
+  /* 타이머 링 스타일 */
+  #timer-ring { width: 24px; height: 24px; transform: rotate(-90deg); }
+
+  /* 카드 내부 요소 스타일 */
+  .weather-row { 
+    display: flex; 
+    justify-content: space-between; 
+    padding: 9px 14px; 
+    background: #fff; 
+    border-radius: 12px; 
+    margin-bottom: 6px; 
+    border: 1px solid #f1f5f9; 
+    align-items: center;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+  }
+
+  .stock-card { 
+    margin-bottom: 8px; 
+    padding: 10px 14px; 
+    border-left: 5px solid #10b981; 
+    background: #ecfdf5; 
+    border-radius: 4px 12px 12px 4px; 
+  }
+
+  .card-frame {
+    width: 380px;
+    height: 660px;
+    border-radius: 45px;
+    overflow: hidden;
+    position: relative;
+    box-shadow: 0 30px 60px rgba(0,0,0,0.1);
+    border: 10px solid #fff;
+    display: flex;
+    flex-direction: column;
+    transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+</style>
+</head>
+<body>
+
+<div id="root"></div>
+
+<!-- 컨트롤 UI -->
+<div id="controls">
+  <svg id="timer-ring" viewBox="0 0 22 22">
+    <circle cx="11" cy="11" r="9" fill="none" stroke="#e2e8f0" stroke-width="2.5"/>
+    <circle id="timer-arc" cx="11" cy="11" r="9" fill="none" stroke="#3b82f6" stroke-width="2.5" 
+      stroke-dasharray="56.5" stroke-dashoffset="0" stroke-linecap="round"/>
+  </svg>
+  <span id="ctrl-info" style="font-weight: 800; color: #64748b;">1 / 17</span>
+  <button id="pause-btn" onclick="togglePause()">⏸ 일시정지</button>
+  <button onclick="changeSpeed()">⏩ 속도변경</button>
+  <span id="speed-label" style="font-weight: 600; color: #3b82f6;">3초</span>
+</div>
+
+<script>
+const themeBg = 'linear-gradient(135deg, #60a5fa 0%, #3b82f6 100%)';
+
+const slides = [
+  { type: 'cover', title: '도비서 TREND REPORT', date: '2026. 04. 22 (수)', subtitle: '심층 분석으로 읽는 오늘의 핵심 트렌드', bg: themeBg },
+  { type: 'weather', title: '오늘의 날씨 (북부/강원)', items: [{ city: '서울', temp: '12°/21°', status: '맑음 ☀️', dust: '나쁨' }, { city: '인천', temp: '11°/19°', status: '맑음 ☀️', dust: '나쁨' }, { city: '수원', temp: '12°/22°', status: '흐림 ☁️', dust: '나쁨' }, { city: '춘천', temp: '10°/23°', status: '맑음 ☀️', dust: '보통' }, { city: '강릉', temp: '14°/25°', status: '비 🌧️', dust: '보통' }] },
+  { type: 'weather', title: '오늘의 날씨 (남부/진주)', items: [{ city: '대전', temp: '13°/23°', status: '맑음 ☀️', dust: '나쁨' }, { city: '진주', temp: '14°/22°', status: '맑음 ☀️', dust: '보통' }, { city: '광주', temp: '15°/20°', status: '흐림 ☁️', dust: '매우나쁨' }, { city: '대구', temp: '14°/24°', status: '맑음 ☀️', dust: '보통' }, { city: '부산', temp: '16°/21°', status: '맑음 ☀️', dust: '보통' }, { city: '제주', temp: '17°/19°', status: '비 🌧️', dust: '매우나쁨' }] },
+  { rank: 1, title: '코스피 6,300 돌파: 구조적 성장', desc: '코스피가 6,388.47로 사상 최고치를 경신했습니다. AI 반도체와 K-방산의 실적이 뒷받침된 결과로, 시장은 단순한 유동성 장세를 넘어 새로운 평가 단계(Re-rating)에 진입했습니다.' },
+  { rank: 2, title: '2026 청년마을 프로젝트', desc: '지방 소멸 위기에 대응하기 위해 IT 스타트업과 로컬 브랜딩을 결합한 10개 지역의 청년마을이 선정되었습니다. 3년간 6억 원의 투입으로 지역 경제에 새로운 활력을 불어넣을 전망입니다.' },
+  { rank: 3, title: '호르무즈 해협 물류 위기', desc: '중동 긴장으로 해상 운임 지수가 전주 대비 45% 폭등하며 수출 기업들이 직격탄을 맞고 있습니다. 정부는 긴급 물류 바우처 발행과 대안 경로 확보에 총력을 기울이고 있습니다.' },
+  { rank: 4, title: '삼성SDI 전고체 배터리', desc: '벤츠와의 대규모 공급 계약으로 전고체 배터리 상용화 시대가 열렸습니다. 6분 충전으로 1,500km 주행이 가능한 이 기술은 전기차 시장의 주도권을 결정할 게임 체인저가 될 것입니다.' },
+  { rank: 5, title: '우주 경제의 대중화', desc: '블루오리진 로켓 재사용 성공으로 발사 비용이 1/10로 절감되었습니다. 이는 글로벌 6G 통신망 구축과 저궤도 위성 비즈니스의 상업적 성공을 이끄는 기반이 될 것입니다.' },
+  { type: 'stock', title: '추천 종목 TOP 5', items: [{ name: '삼성전자', code: '005930', detail: 'HBM3E 양산 성공으로 서버 시장 점유율 급등.' }, { name: '한화에어로', code: '012450', detail: '글로벌 수주 잔고 역대 최고치 경신 중.' }, { name: '삼성SDI', code: '006400', detail: '전고체 배터리 기술력의 독보적 프리미엄.' }, { name: '현대차', code: '005380', detail: '하이브리드 판매 호조 및 인도 법인 IPO 모멘텀.' }, { name: '퓨리오사AI', code: '비상장', detail: '국산 NPU 도입 가속화에 따른 가치 재평가.' }] },
+  { type: 'desc-list', title: '글로벌 경제 및 정치', items: [{ key: '인도 경제 영토 확장', val: '포스코-JSW 합작 제철소를 통해 세계 최대 제조 허브로 떠오른 인도 시장을 선점합니다.' }, { key: '에너지 패권 이동', val: '유가 상승에 따라 서구권의 재생에너지 전환 속도가 가속화되며 산유국의 영향력이 변화하고 있습니다.' }, { key: '금리 인하 신호', val: 'ECB의 금리 인하 가능성이 높아지며 글로벌 자금이 신흥국 시장으로 유입될 신호탄이 되고 있습니다.' }] },
+  { type: 'desc-list', title: '연예/문화 트렌드', items: [{ key: '지수 위기 관리', val: '투명하고 강력한 법적 대응으로 아티스트 개인 브랜드를 완벽히 보호하며 글로벌 위상을 높였습니다.' }, { key: '빅뱅 20주년', val: '스트리밍 시장에 맞춘 새로운 음악적 시도와 함께 완전체 컴백에 대한 기대감이 폭발하고 있습니다.' }, { key: '아이브 빌보드 롱런', val: '영어 음원 출시와 현지화 전략을 통해 K-POP이 보편적 장르로 안착했음을 입증했습니다.' }] },
+  { type: 'desc-list', title: '오늘의 건강 & 마인드', items: [{ key: '심리 회복 탄력성', val: '하루 10분 "멍 때리기"로 뇌의 기본 모드 네트워크를 활성화하여 창의성을 높이세요.' }, { key: '두뇌 영양 포스파티딜세린', val: '인지 능력 개선 및 직장인들의 뇌 피로 해소에 효과적이라는 연구 결과가 잇따르고 있습니다.' }, { key: '황사철 코 세척', val: '소금물을 이용한 물리적 미세먼지 제거가 가장 효과적인 호흡기 보호 방법입니다.' }] },
+  { type: 'desc-list', title: '생활의 달인 꿀팁', items: [{ key: '세탁기 냄새 제거', val: '세탁 후 도어를 열어두고 한 달에 한 번 과탄산소다로 통세척을 하면 세균 번식을 막습니다.' }, { key: '배터리 2080 법칙', val: '충전 잔량을 20~80%로 유지하는 것이 리튬 이온 배터리 수명을 2배 늘리는 방법입니다.' }, { key: '채소 신선 보관법', val: '사과의 에틸렌 가스는 다른 채소를 빨리 시들게 하므로 반드시 따로 보관해야 합니다.' }] },
+  { type: 'desc-list', title: '최신 AI 기술 동향', items: [{ key: '제미나이 3.1 통합', val: '크롬 브라우저 내에서 즉시 요약 및 분석 기능을 제공하여 업무 생산성을 극대화합니다.' }, { key: 'AI 자율 에이전트', val: '예약부터 복잡한 일정 조율까지 스스로 처리하는 진화된 AI 모델이 일상에 자리 잡고 있습니다.' }, { key: 'AI 신약 설계', val: '양자 컴퓨팅과 결합하여 항암제 후보 물질 도출 기간을 10년에서 2주로 단축했습니다.' }] },
+  { rank: 'Tip', title: '오늘의 강력한 행동 제안', desc: '미세먼지가 매우 나쁩니다. 격렬한 야외 운동보다는 실내 스트레칭을 권장하며, 가습기로 습도를 50% 이상 유지해 호흡기를 보호하세요.' },
+  { type: 'closing', quote: "어려움 속에 기회가 있다. 그 기회를 발견하는 것은 당신의 지식과 행동에 달려 있다.", author: "오늘의 인사이트", bg: themeBg },
+  { type: 'closing', quote: "내일 아침에도 당신의 품격을 높여줄 수 있는 최고의 정보를 준비하겠습니다.", author: "도비서 리포트 종료", bg: themeBg }
+];
+
+let current = 0; 
+let paused = false; 
+let speedIndex = 0;
+const speeds = [3000, 2000, 1000]; 
+const speedLabels = ['3초', '2초', '1초'];
+let timerStart = null; 
+let animFrame = null;
+
+function render() {
+  const slide = slides[current]; 
+  const isSpecial = !!slide.bg; 
+  const textColor = isSpecial ? '#fff' : '#1e293b';
+  
+  let contentHtml = '';
+  
+  if (slide.type === 'cover' || slide.type === 'closing') {
+    contentHtml = `
+      <div style="flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;">
+        <div style="font-size:64px;margin-bottom:24px;">💎</div>
+        <h1 style="font-size:30px;font-weight:900;margin:0;line-height:1.2;">${slide.title || slide.quote}</h1>
+        <p style="font-size:18px;font-weight:700;color:rgba(255,255,255,0.8);margin-top:12px">${slide.date || '- ' + slide.author}</p>
+        <div style="margin-top:35px;padding:10px 24px;background:rgba(255,255,255,0.2);border-radius:30px;font-size:13px;font-weight:600;">${slide.subtitle || 'PRODUCED BY DOBISEO'}</div>
+      </div>`;
+  } else if (slide.rank !== undefined) {
+    contentHtml = `
+      <div>
+        <span style="background:#ef4444;color:#fff;padding:4px 14px;border-radius:12px;font-size:11px;font-weight:900">
+          ${slide.rank === 'Tip' ? '행동 지침' : '핫이슈 0' + slide.rank}
+        </span>
+        <h2 style="font-size:22px;font-weight:900;margin:18px 0;line-height:1.4;">${slide.title}</h2>
+        <div style="width:45px;height:5px;background:#3b82f6;margin-bottom:20px;border-radius:3px;"></div>
+        <p style="font-size:15px;line-height:1.8;color:#475569;font-weight:500;word-break:keep-all;">${slide.desc}</p>
+      </div>`;
+  } else if (slide.type === 'weather') {
+    const rows = slide.items.map(w => `
+      <div class="weather-row">
+        <span style="font-weight:800;font-size:13px;">${w.city}</span>
+        <div style="display:flex;gap:10px;align-items:center">
+          <span style="font-size:12px">${w.status}</span>
+          <span style="font-weight:900;color:#3b82f6;font-size:14px">${w.temp}</span>
+          <span style="background:${w.dust.includes('나쁨')?'#f97316':'#10b981'};color:#fff;font-size:10px;padding:2px 7px;border-radius:6px;min-width:45px;text-align:center;">${w.dust}</span>
+        </div>
+      </div>`).join('');
+    contentHtml = `<div><h2 style="font-size:20px;font-weight:900;color:#3b82f6;margin-bottom:18px">📍 ${slide.title}</h2>${rows}</div>`;
+  } else if (slide.type === 'stock') {
+    const rows = slide.items.map(s => `
+      <div class="stock-card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <b style="font-size:14px; color:#065f46;">${s.name}</b>
+          <small style="color:#6b7280; font-weight:700;">${s.code}</small>
+        </div>
+        <p style="font-size:11.5px;margin-top:5px; color:#374151;">${s.detail}</p>
+      </div>`).join('');
+    contentHtml = `<div><h2 style="font-size:20px;font-weight:900;color:#10b981;margin-bottom:18px">📈 ${slide.title}</h2>${rows}</div>`;
+  } else if (slide.type === 'desc-list') {
+    const rows = slide.items.map(item => `
+      <div style="margin-bottom:16px">
+        <b style="font-size:14.5px; display:block; margin-bottom:4px;">• ${item.key}</b>
+        <div style="font-size:13px;color:#64748b;padding-left:14px;word-break:keep-all; line-height:1.6;">${item.val}</div>
+      </div>`).join('');
+    contentHtml = `<div><h2 style="font-size:20px;font-weight:900;border-bottom:5px solid #facc15;width:fit-content;padding-bottom:5px;margin-bottom:20px;">${slide.title}</h2>${rows}</div>`;
+  }
+
+  const bars = slides.map((_, i) => `<div style="height:4px;flex:1;background:${i <= current ? '#3b82f6' : 'rgba(0,0,0,0.05)'};border-radius:2px"></div>`).join('');
+  
+  document.getElementById('root').innerHTML = `
+    <div class="card-frame" style="background:${slide.bg || '#fff'};">
+      <div style="position:absolute;top:20px;left:0;width:100%;display:flex;gap:3px;padding:0 25px">${bars}</div>
+      <div class="slide-content" style="padding:55px 28px 20px;flex:1;display:flex;flex-direction:column;overflow-y:auto">
+        ${contentHtml}
+      </div>
+      <div style="display:flex;justify-content:space-between;padding:10px 30px 30px">
+        <button onclick="go(-1)" style="background:rgba(0,0,0,0.03);border:none;width:48px;height:48px;border-radius:50%;cursor:pointer;font-size:24px;display:flex;justify-content:center;align-items:center;color:#64748b;">‹</button>
+        <button onclick="go(1)" style="background:rgba(0,0,0,0.03);border:none;width:48px;height:48px;border-radius:50%;cursor:pointer;font-size:24px;display:flex;justify-content:center;align-items:center;color:#64748b;">›</button>
+      </div>
+    </div>`;
+  
+  document.getElementById('ctrl-info').textContent = `${current + 1} / ${slides.length}`;
+}
+
+function go(dir) { 
+  current = (current + dir + slides.length) % slides.length; 
+  render(); 
+  resetTimer(); 
+}
+
+function resetTimer() { 
+  timerStart = Date.now(); 
+  if (animFrame) cancelAnimationFrame(animFrame); 
+  animTimer(); 
+}
+
+function animTimer() { 
+  if (paused) return; 
+  const elapsed = Date.now() - timerStart; 
+  const duration = speeds[speedIndex]; 
+  const progress = Math.min(elapsed / duration, 1); 
+  const arc = document.getElementById('timer-arc'); 
+  if (arc) arc.style.strokeDashoffset = 56.5 * (1 - progress); 
+  
+  if (progress < 1) { 
+    animFrame = requestAnimationFrame(animTimer); 
+  } else { 
+    go(1); 
+  } 
+}
+
+function togglePause() { 
+  paused = !paused; 
+  const btn = document.getElementById('pause-btn'); 
+  btn.textContent = paused ? '▶ 재생' : '⏸ 일시정지'; 
+  if (paused) cancelAnimationFrame(animFrame); 
+  else { 
+    timerStart = Date.now() - (Date.now() - timerStart); 
+    animTimer(); 
+  } 
+}
+
+function changeSpeed() { 
+  speedIndex = (speedIndex + 1) % speeds.length; 
+  document.getElementById('speed-label').textContent = speedLabels[speedIndex]; 
+  resetTimer(); 
+}
+
+// 초기 실행
+render(); 
+timerStart = Date.now(); 
+animTimer();
+</script>
+</body>
+</html>
